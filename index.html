@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shrinking Box Escape</title>
+  <style>
+    body {
+      background: #1a1a2e;
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 20px;
+    }
+    canvas {
+      background: #16213e;
+      border: 4px solid #e94560;
+    }
+  </style>
+</head>
+<body>
+  <h2>Shrinking Box Escape</h2>
+  <p>Arrow Keys: Move | Spacebar: Jump | R: Instant Restart</p>
+  <p id="stats">Tries: 1 | Status: Reach the Green Flag!</p>
+  <canvas id="game" width="500" height="500"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const statsText = document.getElementById("stats");
+
+    let tries = 1;
+    let won = false;
+    let keys = {};
+
+    // Box boundaries
+    let box = { left: 0, right: 500, top: 0, bottom: 500, shrinkSpeed: 0.08 };
+
+    // Player
+    let player = { x: 240, y: 460, w: 20, h: 20, vx: 0, vy: 0, grounded: false };
+
+    // Goal at the top
+    const goal = { x: 235, y: 35, w: 30, h: 20 };
+
+    // Disappearing platforms
+    let platforms = [];
+    // Bouncing hazards
+    let hazards = [];
+
+    function resetGame(addTry = true) {
+      if (addTry && !won) tries++;
+      won = false;
+      box = { left: 0, right: 500, top: 0, bottom: 500, shrinkSpeed: 0.08 };
+      player = { x: 240, y: 460, w: 20, h: 20, vx: 0, vy: 0, grounded: false };
+
+      platforms = [
+        { x: 180, y: 410, w: 80, h: 10, timer: 60, triggered: false, gone: false },
+        { x: 280, y: 340, w: 80, h: 10, timer: 60, triggered: false, gone: false },
+        { x: 150, y: 270, w: 80, h: 10, timer: 60, triggered: false, gone: false },
+        { x: 260, y: 200, w: 80, h: 10, timer: 60, triggered: false, gone: false },
+        { x: 200, y: 120, w: 90, h: 10, timer: 60, triggered: false, gone: false }
+      ];
+
+      hazards = [
+        { x: 100, y: 300, size: 16, vx: 3.2, vy: 2.5 },
+        { x: 380, y: 180, size: 16, vx: -3.5, vy: 2.8 }
+      ];
+
+      statsText.textContent = `Tries: ${tries} | Status: Reach the Green Flag!`;
+    }
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyR") resetGame(true);
+    });
+    window.addEventListener("keyup", (e) => keys[e.code] = false);
+
+    function update() {
+      if (won) return;
+
+      // Shrink box slowly (stops before crushing goal)
+      if (box.right - box.left > 240) {
+        box.left += box.shrinkSpeed;
+        box.right -= box.shrinkSpeed;
+      }
+
+      // Player movement
+      if (keys["ArrowLeft"]) player.vx = -4;
+      else if (keys["ArrowRight"]) player.vx = 4;
+      else player.vx = 0;
+
+      if (keys["Space"] && player.grounded) {
+        player.vy = -10.5;
+        player.grounded = false;
+      }
+
+      player.vy += 0.5; // Gravity
+      player.x += player.vx;
+      player.y += player.vy;
+      player.grounded = false;
+
+      // Keep inside shrinking box
+      if (player.x < box.left) player.x = box.left;
+      if (player.x + player.w > box.right) player.x = box.right - player.w;
+      if (player.y + player.h >= box.bottom) {
+        player.y = box.bottom - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      }
+
+      // Platforms
+      for (let p of platforms) {
+        if (p.gone) continue;
+        if (p.triggered) {
+          p.timer--;
+          if (p.timer <= 0) p.gone = true;
+        }
+        // Landing check
+        if (
+          player.vy >= 0 &&
+          player.x + player.w > p.x &&
+          player.x < p.x + p.w &&
+          player.y + player.h >= p.y &&
+          player.y + player.h <= p.y + p.h + 10
+        ) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+          p.triggered = true;
+        }
+      }
+
+      // Bouncing hazards
+      for (let h of hazards) {
+        h.x += h.vx;
+        h.y += h.vy;
+        if (h.x <= box.left || h.x + h.size >= box.right) h.vx *= -1;
+        if (h.y <= box.top || h.y + h.size >= box.bottom) h.vy *= -1;
+
+        // Hit player check
+        if (
+          player.x < h.x + h.size &&
+          player.x + player.w > h.x &&
+          player.y < h.y + h.size &&
+          player.y + player.h > h.y
+        ) {
+          resetGame(true);
+          return;
+        }
+      }
+
+      // Check win
+      if (
+        player.x < goal.x + goal.w &&
+        player.x + player.w > goal.x &&
+        player.y < goal.y + goal.h &&
+        player.y + player.h > goal.y
+      ) {
+        won = true;
+        statsText.textContent = `YOU WON in ${tries} tries! Press R to play again.`;
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw shrinking box walls
+      ctx.strokeStyle = "#e94560";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+
+      // Draw goal
+      ctx.fillStyle = "#4ecca3";
+      ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
+
+      // Draw platforms
+      for (let p of platforms) {
+        if (p.gone) continue;
+        ctx.fillStyle = p.triggered ? "#f9ed69" : "#ffffff";
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+      }
+
+      // Draw hazards
+      ctx.fillStyle = "#ff2e63";
+      for (let h of hazards) {
+        ctx.fillRect(h.x, h.y, h.size, h.size);
+      }
+
+      // Draw player
+      ctx.fillStyle = "#00adb5";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame(false);
+    loop();
+  </script>
+</body>
+</html>
